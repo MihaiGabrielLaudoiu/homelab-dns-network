@@ -1,0 +1,74 @@
+# Sanitized example of the DNS and network services.
+# Placeholders only: set the variables in .env (see .env.example). Review before use.
+name: homelab-dns
+
+services:
+  adguard:
+    image: adguard/adguardhome:latest
+    container_name: adguard
+    restart: unless-stopped
+    environment:
+      - TZ=${TZ}
+    ports:
+      - "53:53/tcp"                        # plain DNS, reachable from LAN only (firewall)
+      - "53:53/udp"
+      - "${ADGUARD_HTTP_PORT}:80/tcp"      # admin UI, reachable from LAN only (firewall)
+      - "${ADGUARD_HTTPS_PORT}:443/tcp"
+    volumes:
+      - ./adguard/work:/opt/adguardhome/work
+      - ./adguard/conf:/opt/adguardhome/conf
+    networks:
+      - app_network
+
+  docker-socket-proxy:
+    image: tecnativa/docker-socket-proxy:latest
+    restart: unless-stopped
+    environment:
+      # Read-only subset of the Docker API. Everything not listed stays denied.
+      CONTAINERS: 1
+      EVENTS: 1
+      IMAGES: 1
+      INFO: 1
+      NETWORKS: 1
+      PING: 1
+      STATS: 1
+      VERSION: 1
+      POST: 0
+      EXEC: 0
+      ALLOW_START: 0
+      ALLOW_STOP: 0
+      ALLOW_RESTARTS: 0
+    volumes:
+      - /var/run/docker.sock:/var/run/docker.sock:ro
+    networks:
+      - app_network
+
+  cloudflared:
+    image: cloudflare/cloudflared:latest
+    restart: unless-stopped
+    network_mode: host                     # outbound-only tunnel, no inbound ports
+    user: "65532:65532"
+    command: tunnel --config /etc/cloudflared/config/config.yml run
+    volumes:
+      - ./cloudflared:/etc/cloudflared
+      - ./cloudflared/config:/etc/cloudflared/config
+      - ./cloudflared/data:/etc/cloudflared/data
+      - ./cloudflared/logs:/etc/cloudflared/logs
+
+  tailscale:
+    image: tailscale/tailscale:latest
+    restart: unless-stopped
+    network_mode: host
+    cap_add:
+      - NET_ADMIN
+      - NET_RAW
+    environment:
+      - TS_STATE_DIR=/var/lib/tailscale
+      - TS_AUTHKEY=${TS_AUTHKEY}
+      - TS_EXTRA_ARGS=--advertise-exit-node   # exit node, still needs approval in the admin console
+    volumes:
+      - ./tailscale:/var/lib/tailscale
+
+networks:
+  app_network:
+    driver: bridge

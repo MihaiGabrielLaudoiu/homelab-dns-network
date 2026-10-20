@@ -1,0 +1,8 @@
+# Secrets and local overrides
+.env
+*.env
+
+# Runtime state of the services (AdGuard data, tunnel credentials, Tailscale state)
+adguard/
+cloudflared/
+tailscale/
